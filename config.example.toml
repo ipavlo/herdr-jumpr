@@ -30,6 +30,14 @@ show_all_tabs = false    # true shows tabs across all workspaces, not just the a
 show_panes = true
 show_agents = true
 show_remote = true
+show_marks = true
+
+# Reserved hint key for saved marks at the top of the jump list.
+# With 1 mark: press `m`. With 2+ marks: press `ma`, `mb`, `mc`, ...
+mark_key = "m"
+
+# Show a Herdr toast notification when marking or unmarking a position.
+mark_toast = true
 
 # Include the currently focused item in hint assignment.
 include_current = true

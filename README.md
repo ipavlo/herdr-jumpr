@@ -5,6 +5,9 @@ Fast hint-key navigation plugin for [Herdr](https://herdr.dev).
 Trigger jump mode with **`Ctrl-B f`** (`prefix+f`), see every visible target labeled with short hint keys (`a`, `b`, `c`, …), and press the hint key to jump immediately — no arrow keys, no fuzzy typing, no `Enter`.
 
 ```text
+★ MARKS (m)
+  ├─ [ma] ● api / review          (tab 2 · 1p)
+  └─ [mb] ○ web / main            (tab 1 · 1p)
 [aa] Workspace   1 api            (3t/3p)
   ├─ [ab] Tab    1: main          (1p)
   ├─ [ac] Tab    2: review        (1p)
@@ -14,6 +17,7 @@ Trigger jump mode with **`Ctrl-B f`** (`prefix+f`), see every visible target lab
 [d]  Agent       claude           (api/main · working)
 ```
 
+- **Marks (`Ctrl-B ;`)** — Bookmark your current `(workspace, tab)` position (press again to toggle off). Saved marks appear **first** in `Ctrl-B f` under the **`m`** key (`Ctrl-B f m` for 1 mark, or `Ctrl-B f ma`, `mb`, `mc`, … for multiple marks).
 - **1-key jump** for single-tab workspaces, panes, agents, and remote machines (e.g. `Ctrl-B f b`).
 - **Workspace → Tab jump** for multi-tab workspaces:
   - Press the workspace key **twice** (e.g. `Ctrl-B f aa`, or `a` + `Enter`) to jump to the workspace itself.
@@ -79,13 +83,22 @@ key = "prefix+f"          # or "prefix+shift+j" (Ctrl-B J)
 type = "plugin_action"
 command = "herdr-jumper.jump"
 description = "Quick jump to workspace, remote, tab, pane, or agent"
+
+[[keys.command]]
+key = "prefix+semicolon"  # Ctrl-B ; to mark/unmark current (workspace, tab)
+type = "plugin_action"
+command = "herdr-jumper.mark"
+description = "Toggle jump mark for current workspace and tab"
 ```
 
 *(Optional)* You can also bind any of the scoped actions:
 
 | Action ID | Target scope |
 | --- | --- |
-| `herdr-jumper.jump` | All visible targets (workspaces + nested tabs, remote, panes, agents) |
+| `herdr-jumper.jump` | All visible targets (marks first under `m`, workspaces + nested tabs, remote, panes, agents) |
+| `herdr-jumper.mark` | Toggle mark for the current `(workspace, tab)` position |
+| `herdr-jumper.clear-marks` | Clear all saved marks |
+| `herdr-jumper.jump-marks` | Saved marks with direct single-key hints |
 | `herdr-jumper.jump-workspaces` | Workspaces (with nested multi-tab subitems) |
 | `herdr-jumper.jump-tabs` | Tabs with direct single-key hints |
 | `herdr-jumper.jump-panes` | Visible panes in the active tab |
@@ -129,7 +142,7 @@ Or press **`Ctrl-B Shift-R`** inside Herdr. You can press **`Ctrl-B ?`** afterwa
 | Key | Action |
 | --- | --- |
 | `a`–`z` | Jump to target (or narrow prefix for multi-tab workspaces / 2-key hints) |
-| `1`–`6` or `Tab` | Filter scope (`All`, `Spaces`, `Tabs`, `Panes`, `Agents`, `Remote`) |
+| `1`–`7` or `Tab` | Filter scope (`All`, `Marks`, `Spaces`, `Tabs`, `Panes`, `Agents`, `Remote`) |
 | `Backspace` | Undo last prefix character |
 | `Enter` | Jump to the sole remaining match (or the matched multi-tab workspace) |
 | `Esc` / `Ctrl-G` / `Ctrl-C` | Cancel and restore sidebar badges |
@@ -161,7 +174,9 @@ Key options (all optional):
 | `badge_format` | `"[{key}]"` | Sidebar badge format (`{key}` is replaced with the active hint) |
 | `badge_ttl_ms` | `15000` | Safety auto-expiry TTL for sidebar badges |
 | `popup_width` / `popup_height` | `"84%"` / `"80%"` | Modal popup dimensions (percentage string or cell integer) |
-| `show_workspaces` / `show_tabs` / `show_panes` / `show_agents` / `show_remote` | `true` | Toggle target categories |
+| `show_workspaces` / `show_tabs` / `show_panes` / `show_agents` / `show_remote` / `show_marks` | `true` | Toggle target categories |
+| `mark_key` | `"m"` | Reserved hint key for marks at the top of the jump list |
+| `mark_toast` | `true` | Show Herdr toast notification when adding/removing marks |
 | `show_all_tabs` | `false` | In standalone `Tabs` scope, show tabs across all workspaces |
 | `include_current` | `true` | Assign a hint to the currently focused item |
 | `remote_prefixes` | `[]` | Extra workspace label prefixes classified as remote (in addition to `machine`/`host`/`remote` tokens and `host:workspace` names) |

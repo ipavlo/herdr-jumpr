@@ -47,6 +47,12 @@ pub struct Config {
     pub show_agents: bool,
     /// Include remote machines and mirrored remote workspaces.
     pub show_remote: bool,
+    /// Include saved marks at the top of the jump list under `mark_key`.
+    pub show_marks: bool,
+    /// Reserved prefix key for marked `(workspace, tab)` positions (default: `'m'`).
+    pub mark_key: char,
+    /// Show an in-app Herdr toast notification when toggling or clearing marks.
+    pub mark_toast: bool,
     /// Include the currently focused item in hint assignment.
     pub include_current: bool,
     /// Optional workspace label prefixes treated as remote workspaces (e.g. `["prod:", "devbox:"]`).
@@ -71,6 +77,9 @@ impl Default for Config {
             show_panes: true,
             show_agents: true,
             show_remote: true,
+            show_marks: true,
+            mark_key: 'm',
+            mark_toast: true,
             include_current: true,
             remote_prefixes: Vec::new(),
             remote_probe_timeout_ms: 180,
@@ -190,6 +199,23 @@ impl Config {
                 "show_remote" => {
                     if let Some(b) = parse_bool(val) {
                         self.show_remote = b;
+                    }
+                }
+                "show_marks" => {
+                    if let Some(b) = parse_bool(val) {
+                        self.show_marks = b;
+                    }
+                }
+                "mark_key" => {
+                    if let Some(s) = parse_toml_string(val) {
+                        if let Some(ch) = s.chars().find(|c| c.is_ascii_graphic()) {
+                            self.mark_key = ch;
+                        }
+                    }
+                }
+                "mark_toast" => {
+                    if let Some(b) = parse_bool(val) {
+                        self.mark_toast = b;
                     }
                 }
                 "include_current" => {

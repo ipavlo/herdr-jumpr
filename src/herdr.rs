@@ -318,6 +318,18 @@ impl HerdrClient {
         self.focus_tab(tab_id)
     }
 
+    pub fn show_toast(&self, title: &str, body: Option<&str>) -> Result<(), String> {
+        let mut fields = vec![
+            ("title", JsonValue::String(title.to_string())),
+            ("sound", JsonValue::String("none".to_string())),
+        ];
+        if let Some(b) = body {
+            fields.push(("body", JsonValue::String(b.to_string())));
+        }
+        self.request("notification.show", JsonValue::obj(fields))
+            .map(|_| ())
+    }
+
     pub fn focus_pane(&self, pane_id: &str) -> Result<(), String> {
         self.request(
             "pane.focus",
@@ -827,7 +839,7 @@ mod tests {
         let cfg = Config::default();
 
         let snap = client.session_snapshot().expect("snapshot");
-        let model = JumpModel::build(&snap, &[], &cfg, Scope::All);
+        let model = JumpModel::build(&snap, &[], &[], &cfg, Scope::All);
         // ws-1 has 2 tabs: aa (ws-1), ab (tab-1), ac (tab-2), b (pane-1), c (agent)
         assert_eq!(model.targets.len(), 5);
         assert_eq!(model.targets[0].hint, "aa");

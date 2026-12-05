@@ -16,6 +16,27 @@ contexts = ["global", "workspace", "tab", "pane"]
 command = ["target/release/herdr-jumper", "open"]
 
 [[actions]]
+id = "mark"
+title = "Toggle Mark"
+description = "Mark or unmark the current (workspace, tab) position for quick jump under m"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumper", "mark"]
+
+[[actions]]
+id = "clear-marks"
+title = "Clear Marks"
+description = "Clear all saved jump marks"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumper", "mark", "clear"]
+
+[[actions]]
+id = "jump-marks"
+title = "Quick Jump (Marks)"
+description = "Jump directly to a saved mark"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumper", "open", "--scope", "marks"]
+
+[[actions]]
 id = "jump-workspaces"
 title = "Quick Jump (Workspaces)"
 description = "Jump directly to a workspace"

@@ -3,6 +3,7 @@ mod config;
 mod herdr;
 mod hints;
 mod json;
+mod marks;
 mod targets;
 mod tty;
 mod ui;
@@ -11,11 +12,12 @@ use std::collections::BTreeMap;
 use std::env;
 use std::process;
 
-use hints::MatchResult;
 use badges::SidebarBadges;
 use config::Config;
 use herdr::HerdrClient;
+use hints::MatchResult;
 use json::JsonValue;
+use marks::{MarkEntry, MarkStore, ToggleOutcome};
 use targets::{JumpModel, Scope};
 use tty::{KeyEvent, RawTerminal};
 use ui::RenderState;
@@ -28,6 +30,7 @@ fn main() {
     let res = match args.first().map(String::as_str) {
         None | Some("run") => cmd_run(&args[args.first().map_or(0, |_| 1)..]),
         Some("open") => cmd_open(&args[1..]),
+        Some("mark") => cmd_mark(&args[1..]),
         Some("list") => cmd_list(&args[1..]),
         Some("--help" | "-h" | "help") => {
             print_help();
@@ -51,12 +54,16 @@ fn print_help() {
         "herdr-jumper {} — Hint-key jumper plugin for Herdr
 
 USAGE:
-  herdr-jumper open [--scope <all|workspaces|remote|tabs|panes|agents>]
+  herdr-jumper open [--scope <all|marks|workspaces|remote|tabs|panes|agents>]
       Open the interactive jump popup inside Herdr via the socket API.
       (Used by the `herdr-jumper.jump` plugin action bound to Ctrl-B f.)
 
-  herdr-jumper run [--scope <all|workspaces|remote|tabs|panes|agents>] [--no-badges]
+  herdr-jumper run [--scope <all|marks|workspaces|remote|tabs|panes|agents>] [--no-badges]
       Run the interactive jump TUI directly in the current terminal/popup.
+
+  herdr-jumper mark [toggle|clear|list]
+      Mark/unmark the current (workspace, tab) position, clear all marks, or list marks.
+      (Used by the `herdr-jumper.mark` plugin action bound to Ctrl-B ;.)
 
   herdr-jumper list [--scope <...>] [--json]
       Print the current jump targets and their assigned hint keys (for scripting/debugging).
@@ -124,6 +131,16 @@ fn cmd_open(args: &[String]) -> Result<(), String> {
     if let Some(ref root) = plugin_root {
         extra_env.insert("HERDR_PLUGIN_ROOT".to_string(), root.clone());
     }
+    if let Ok(state_dir) = env::var("HERDR_PLUGIN_STATE_DIR") {
+        if !state_dir.is_empty() {
+            extra_env.insert("HERDR_PLUGIN_STATE_DIR".to_string(), state_dir);
+        }
+    }
+    if let Ok(cfg_dir) = env::var("HERDR_PLUGIN_CONFIG_DIR") {
+        if !cfg_dir.is_empty() {
+            extra_env.insert("HERDR_PLUGIN_CONFIG_DIR".to_string(), cfg_dir);
+        }
+    }
     if no_badges {
         extra_env.insert("HERDR_JUMPER_SIDEBAR_BADGES".to_string(), "false".to_string());
     }
@@ -138,6 +155,108 @@ fn cmd_open(args: &[String]) -> Result<(), String> {
     )
 }
 
+/// Toggle, list, or clear marked `(workspace, tab)` positions.
+fn cmd_mark(args: &[String]) -> Result<(), String> {
+    let cfg = Config::load();
+    let client = HerdrClient::from_env();
+    let mut store = MarkStore::load();
+
+    match args.first().map(String::as_str) {
+        Some("clear") => {
+            store.clear();
+            store.save()?;
+            if cfg.mark_toast {
+                let _ = client.show_toast("Marks cleared", None);
+            }
+            Ok(())
+        }
+        Some("list") => {
+            for (i, m) in store.entries.iter().enumerate() {
+                println!(
+                    "{}. {} / {}  ({} / {})",
+                    i + 1,
+                    m.workspace_label,
+                    m.tab_label,
+                    m.workspace_id,
+                    m.tab_id
+                );
+            }
+            Ok(())
+        }
+        None | Some("toggle") => {
+            let snapshot = client.session_snapshot()?;
+            store.sync_with_snapshot(&snapshot);
+
+            let (ws_id, tab_id, ws_label, tab_label) = resolve_current_position(&snapshot)?;
+            let display = format!("{} / {}", ws_label, tab_label);
+            let outcome = store.toggle(MarkEntry {
+                workspace_id: ws_id,
+                tab_id,
+                workspace_label: ws_label,
+                tab_label,
+            });
+            store.save()?;
+
+            if cfg.mark_toast {
+                match outcome {
+                    ToggleOutcome::Added => {
+                        let _ = client.show_toast("Marked position", Some(&display));
+                    }
+                    ToggleOutcome::Removed => {
+                        let _ = client.show_toast("Removed mark", Some(&display));
+                    }
+                }
+            }
+            Ok(())
+        }
+        Some(other) => Err(format!(
+            "unknown mark subcommand '{}' (expected toggle, clear, or list)",
+            other
+        )),
+    }
+}
+
+fn resolve_current_position(
+    snapshot: &herdr::SessionSnapshot,
+) -> Result<(String, String, String, String), String> {
+    // Prefer live snapshot focus; fall back to `HERDR_PLUGIN_CONTEXT_JSON` if needed.
+    let ws = snapshot
+        .focused_workspace_id
+        .as_deref()
+        .and_then(|id| snapshot.workspaces.iter().find(|w| w.workspace_id == id))
+        .or_else(|| snapshot.workspaces.iter().find(|w| w.focused));
+
+    let tab = snapshot
+        .focused_tab_id
+        .as_deref()
+        .and_then(|id| snapshot.tabs.iter().find(|t| t.tab_id == id))
+        .or_else(|| snapshot.tabs.iter().find(|t| t.focused));
+
+    if let (Some(w), Some(t)) = (ws, tab) {
+        return Ok((
+            w.workspace_id.clone(),
+            t.tab_id.clone(),
+            w.label.clone(),
+            t.label.clone(),
+        ));
+    }
+
+    if let Ok(ctx_raw) = env::var("HERDR_PLUGIN_CONTEXT_JSON") {
+        if let Ok(ctx) = json::parse(&ctx_raw) {
+            if let (Some(wid), Some(tid)) = (ctx.get_str("workspace_id"), ctx.get_str("tab_id")) {
+                let wlabel = ctx
+                    .get_str("workspace_label")
+                    .unwrap_or(wid)
+                    .to_string();
+                let tlabel = ctx.get_str("tab_label").unwrap_or(tid).to_string();
+                return Ok((wid.to_string(), tid.to_string(), wlabel, tlabel));
+            }
+        }
+    }
+
+    Err("could not determine active workspace and tab to mark".to_string())
+}
+
 /// Non-interactive listing of jump targets + assigned hints.
 fn cmd_list(args: &[String]) -> Result<(), String> {
     let as_json = args.iter().any(|a| a == "--json");
@@ -150,7 +269,11 @@ fn cmd_list(args: &[String]) -> Result<(), String> {
     } else {
         Vec::new()
     };
-    let model = JumpModel::build(&snapshot, &remote_machines, &cfg, scope);
+    let mut marks = MarkStore::load();
+    if marks.sync_with_snapshot(&snapshot) {
+        let _ = marks.save();
+    }
+    let model = JumpModel::build(&snapshot, &remote_machines, &marks.entries, &cfg, scope);
 
     if as_json {
         let items: Vec<JsonValue> = model
@@ -202,16 +325,20 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    let mut marks = MarkStore::load();
+    if marks.sync_with_snapshot(&snapshot) {
+        let _ = marks.save();
+    }
 
     tty::install_signal_handlers();
 
-    let mut model = JumpModel::build(&snapshot, &remote_machines, &cfg, scope);
+    let mut model = JumpModel::build(&snapshot, &remote_machines, &marks.entries, &cfg, scope);
     let mut badges = SidebarBadges::new(&client, &cfg);
     badges.sync(&model.targets, "");
 
     let mut raw = RawTerminal::enter().map_err(|e| format!("failed to enter raw TTY: {}", e))?;
 
-    let digit_filters_enabled = !cfg.keys.iter().any(|c| ('1'..='6').contains(c));
+    let digit_filters_enabled = !cfg.keys.iter().any(|c| ('1'..='7').contains(c));
     let mut prefix = String::new();
     let mut status_msg: Option<String> = None;
 
@@ -224,6 +351,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             status_msg: status_msg.as_deref(),
             sidebar_badges_enabled: cfg.sidebar_badges,
             digit_filters_enabled,
+            mark_key: cfg.mark_key,
         };
         if let Err(e) = ui::render(cols, rows, &rstate) {
             badges.clear();
@@ -251,24 +379,28 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                 status_msg = None;
                 prefix.clear();
                 scope = scope.next();
-                model = JumpModel::build(&snapshot, &remote_machines, &cfg, scope);
+                model = JumpModel::build(&snapshot, &remote_machines, &marks.entries, &cfg, scope);
                 badges.sync(&model.targets, "");
             }
             KeyEvent::Enter => {
-                // If only a single candidate matches, or if a multi-tab workspace matches this
-                // prefix (e.g. pressing `c` then `Enter`), jump directly to it.
+                // If only a single candidate matches, or if a multi-tab workspace / marks group
+                // matches this prefix, jump directly to it.
                 let target_hints = model.hints();
                 if let MatchResult::Prefix(indices) = hints::match_prefix(&target_hints, &prefix) {
                     let chosen = if indices.len() == 1 {
                         Some(indices[0])
                     } else if !prefix.is_empty() {
-                        indices.into_iter().find(|&i| {
-                            matches!(
-                                model.targets[i].kind,
-                                targets::TargetKind::Workspace
-                                    | targets::TargetKind::RemoteWorkspace
-                            )
-                        })
+                        indices
+                            .iter()
+                            .copied()
+                            .find(|&i| {
+                                matches!(
+                                    model.targets[i].kind,
+                                    targets::TargetKind::Workspace
+                                        | targets::TargetKind::RemoteWorkspace
+                                        | targets::TargetKind::Mark
+                                )
+                            })
                     } else {
                         None
                     };
@@ -283,31 +415,39 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             KeyEvent::Char(ch) => {
                 status_msg = None;
 
-                // Optional quick scope filter via digits 1..6 when digits aren't hint keys
+                // Optional quick scope filter via digits 1..7 when digits aren't hint keys
                 if prefix.is_empty() && digit_filters_enabled {
                     let next_scope = match ch {
                         '1' => Some(Scope::All),
-                        '2' => Some(Scope::Workspaces),
-                        '3' => Some(Scope::Tabs),
-                        '4' => Some(Scope::Panes),
-                        '5' => Some(Scope::Agents),
-                        '6' => Some(Scope::Remote),
+                        '2' => Some(Scope::Marks),
+                        '3' => Some(Scope::Workspaces),
+                        '4' => Some(Scope::Tabs),
+                        '5' => Some(Scope::Panes),
+                        '6' => Some(Scope::Agents),
+                        '7' => Some(Scope::Remote),
                         _ => None,
                     };
                     if let Some(sc) = next_scope {
                         scope = sc;
-                        model = JumpModel::build(&snapshot, &remote_machines, &cfg, scope);
+                        model = JumpModel::build(
+                            &snapshot,
+                            &remote_machines,
+                            &marks.entries,
+                            &cfg,
+                            scope,
+                        );
                         badges.sync(&model.targets, "");
                         continue;
                     }
                 }
 
-                // Try exact character first, then lowercase fallback if user had Caps Lock/Shift
-                let candidate_char = if cfg.keys.contains(&ch) {
+                // Try exact character first (including reserved `mark_key`), then lowercase fallback
+                let is_valid_key = |c: char| cfg.keys.contains(&c) || c == cfg.mark_key;
+                let candidate_char = if is_valid_key(ch) {
                     ch
                 } else {
                     let lower = ch.to_ascii_lowercase();
-                    if cfg.keys.contains(&lower) {
+                    if is_valid_key(lower) {
                         lower
                     } else {
                         status_msg = Some(format!("Key '{}' is not an active hint", ch));

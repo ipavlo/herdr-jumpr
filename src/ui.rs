@@ -34,6 +34,7 @@ pub struct RenderState<'a> {
     pub status_msg: Option<&'a str>,
     pub sidebar_badges_enabled: bool,
     pub digit_filters_enabled: bool,
+    pub mark_key: char,
 }
 
 pub fn render(cols: u16, rows: u16, state: &RenderState<'_>) -> io::Result<()> {
@@ -96,11 +97,12 @@ fn draw_header(buf: &mut String, w: usize, state: &RenderState<'_>) {
     // Scope pills on the right if width permits
     let scopes = [
         (Scope::All, "1"),
-        (Scope::Workspaces, "2"),
-        (Scope::Tabs, "3"),
-        (Scope::Panes, "4"),
-        (Scope::Agents, "5"),
-        (Scope::Remote, "6"),
+        (Scope::Marks, "2"),
+        (Scope::Workspaces, "3"),
+        (Scope::Tabs, "4"),
+        (Scope::Panes, "5"),
+        (Scope::Agents, "6"),
+        (Scope::Remote, "7"),
     ];
     let mut pills = String::new();
     let mut pills_width = 0usize;
@@ -156,7 +158,7 @@ fn draw_footer(buf: &mut String, w: usize, h: usize, state: &RenderState<'_>) {
     }
 
     let help = if state.digit_filters_enabled {
-        "key: jump  │  1-6/Tab: filter  │  Bksp: undo  │  Esc/C-g: cancel"
+        "key: jump  │  1-7/Tab: filter  │  Bksp: undo  │  Esc/C-g: cancel"
     } else {
         "key: jump  │  Tab: filter  │  Bksp: undo  │  Esc/C-g: cancel"
     };
@@ -195,10 +197,16 @@ fn draw_two_column(
     }
     buf.push_str(RESET);
 
-    // Left column: Workspaces (with nested tab subitems), Remote (with nested tabs), Agents
+    // Left column: Marks (first!), Workspaces (with nested tab subitems), Remote, Agents
     let mut row = top;
     let max_row = top + height;
 
+    let marks: Vec<&JumpTarget> = state
+        .model
+        .targets
+        .iter()
+        .filter(|t| t.kind == TargetKind::Mark)
+        .collect();
     let workspaces = collect_workspace_tree(&state.model.targets, TargetKind::Workspace);
     let remotes = collect_remote_tree(&state.model.targets);
     let agents: Vec<&JumpTarget> = state
@@ -207,6 +215,26 @@ fn draw_two_column(
         .iter()
         .filter(|t| t.kind == TargetKind::Agent)
         .collect();
+
+    if !marks.is_empty() && row < max_row {
+        let heading = if state.scope == Scope::All && marks.len() > 1 {
+            format!("★ MARKS ({})", state.mark_key)
+        } else {
+            "★ MARKS".to_string()
+        };
+        row = draw_section_list(
+            buf,
+            row,
+            max_row,
+            2,
+            left_w,
+            &heading,
+            FG_YELLOW,
+            &marks,
+            state.prefix,
+        );
+        row += 1;
+    }
 
     if !workspaces.is_empty() && row < max_row {
         row = draw_section_list(
@@ -348,6 +376,12 @@ fn draw_single_column(
     let max_row = top + height;
     let col_w = w.saturating_sub(3);
 
+    let marks: Vec<&JumpTarget> = state
+        .model
+        .targets
+        .iter()
+        .filter(|t| t.kind == TargetKind::Mark)
+        .collect();
     let workspaces = collect_workspace_tree(&state.model.targets, TargetKind::Workspace);
     let remotes = collect_remote_tree(&state.model.targets);
     let standalone_tabs: Vec<&JumpTarget> = state
@@ -369,7 +403,14 @@ fn draw_single_column(
         .filter(|t| t.kind == TargetKind::Agent)
         .collect();
 
-    let sections: [(&str, &str, Vec<&JumpTarget>); 5] = [
+    let marks_heading = if state.scope == Scope::All && marks.len() > 1 {
+        format!("★ MARKS ({})", state.mark_key)
+    } else {
+        "★ MARKS".to_string()
+    };
+
+    let sections: [(&str, &str, Vec<&JumpTarget>); 6] = [
+        (&marks_heading, FG_YELLOW, marks),
         ("WORKSPACES", FG_ACCENT, workspaces),
         ("REMOTE", FG_MAUVE, remotes),
         ("TABS", FG_GREEN, standalone_tabs),

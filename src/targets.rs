@@ -1,16 +1,18 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::hints;
 use crate::config::Config;
 use crate::herdr::{
     AgentStatus, HerdrClient, PaneLayoutRect, PaneLayoutSnapshot, RemoteMachineInfo,
     SessionSnapshot, TabInfo, WorkspaceInfo,
 };
+use crate::hints;
+use crate::marks::MarkEntry;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
     All,
+    Marks,
     Workspaces,
     Remote,
     Tabs,
@@ -22,6 +24,7 @@ impl Scope {
     pub fn from_str(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
             "all" => Some(Self::All),
+            "mark" | "marks" => Some(Self::Marks),
             "workspace" | "workspaces" | "space" | "spaces" => Some(Self::Workspaces),
             "remote" | "remotes" | "machine" | "machines" => Some(Self::Remote),
             "tab" | "tabs" => Some(Self::Tabs),
@@ -34,6 +37,7 @@ impl Scope {
     pub fn label(&self) -> &'static str {
         match self {
             Self::All => "All",
+            Self::Marks => "Marks",
             Self::Workspaces => "Spaces",
             Self::Remote => "Remote",
             Self::Tabs => "Tabs",
@@ -44,7 +48,8 @@ impl Scope {
 
     pub fn next(&self) -> Self {
         match self {
-            Self::All => Self::Workspaces,
+            Self::All => Self::Marks,
+            Self::Marks => Self::Workspaces,
             Self::Workspaces => Self::Tabs,
             Self::Tabs => Self::Panes,
             Self::Panes => Self::Agents,
@@ -56,6 +61,7 @@ impl Scope {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetKind {
+    Mark,
     Workspace,
     RemoteWorkspace,
     RemoteMachine,
@@ -114,6 +120,7 @@ impl JumpModel {
     pub fn build(
         snapshot: &SessionSnapshot,
         remote_machines: &[RemoteMachineInfo],
+        marks: &[MarkEntry],
         cfg: &Config,
         scope: Scope,
     ) -> Self {
@@ -121,6 +128,11 @@ impl JumpModel {
             .workspaces
             .iter()
             .map(|w| (w.workspace_id.as_str(), w))
+            .collect();
+        let tab_by_id: HashMap<&str, &TabInfo> = snapshot
+            .tabs
+            .iter()
+            .map(|t| (t.tab_id.as_str(), t))
             .collect();
         let tab_label_by_id: HashMap<&str, &str> = snapshot
             .tabs
@@ -473,13 +485,93 @@ impl JumpModel {
             }
         }
 
-        // Assign prefix-free base hints to all top-level groups, then expand multi-tab workspaces:
-        //   - Single-tab (or 0-tab) workspace: base hint only (e.g. `c`) -> 1 keypress!
-        //   - Multi-tab workspace with base `c`:
-        //       * Workspace itself: `cc` (press same key twice!)
-        //       * Tabs: `ca`, `cb`, `cd`, ... (base + sub-hint from `alphabet \ {self_char}`)
-        let base_hints = hints::assign_hints(groups.len(), &cfg.keys);
+        // 0. Marked (workspace, tab) positions — appear first in the jump list under `cfg.mark_key` (`m`).
+        let mut mark_targets: Vec<JumpTarget> = Vec::new();
+        if cfg.show_marks && matches!(scope, Scope::All | Scope::Marks) {
+            for mark in marks {
+                let Some(tab) = tab_by_id.get(mark.tab_id.as_str()) else {
+                    continue;
+                };
+                let ws = ws_by_id.get(mark.workspace_id.as_str()).copied();
+                let ws_label = ws
+                    .map(|w| w.label.as_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(mark.workspace_label.as_str());
+                let tab_label = if tab.label.is_empty() {
+                    mark.tab_label.as_str()
+                } else {
+                    tab.label.as_str()
+                };
+                let is_focused = tab.focused && ws.is_some_and(|w| w.focused);
+                mark_targets.push(JumpTarget {
+                    kind: TargetKind::Mark,
+                    hint: String::new(),
+                    title: format!("{} / {}", ws_label, tab_label),
+                    subtitle: format!("tab {} · {}p", tab.number, tab.pane_count),
+                    status: tab.agent_status.clone(),
+                    focused: is_focused,
+                    action: JumpAction::FocusWorkspaceTab {
+                        workspace_id: mark.workspace_id.clone(),
+                        tab_id: mark.tab_id.clone(),
+                    },
+                    workspace_id: None,
+                    parent_workspace_id: Some(mark.workspace_id.clone()),
+                    is_subitem: false,
+                    pane_id: None,
+                    rect: None,
+                });
+            }
+        }
+
+        // Assign hints:
+        //   - Marks (when present in Scope::All) own the reserved `cfg.mark_key` (default `m`):
+        //       * 1 mark  -> `m` (single keypress!)
+        //       * 2+ marks -> `ma`, `mb`, `mc`, ... (indented under `m`)
+        //     In Scope::Marks, marks get direct single keys `a`, `b`, `c`, ...
+        //   - Top-level groups get prefix-free base hints from `cfg.keys` (excluding `cfg.mark_key`
+        //     when marks are active in Scope::All so there are zero collisions).
+        //   - Multi-tab workspaces expand: `cc` = workspace itself, `ca`/`cb`/`cd` = its tabs.
         let mut targets = Vec::new();
+
+        if !mark_targets.is_empty() {
+            if scope == Scope::Marks {
+                let direct_hints = hints::assign_hints(mark_targets.len(), &cfg.keys);
+                for (mut mt, h) in mark_targets.into_iter().zip(direct_hints) {
+                    mt.hint = h;
+                    targets.push(mt);
+                }
+            } else if mark_targets.len() == 1 {
+                let mut mt = mark_targets.remove(0);
+                mt.hint = cfg.mark_key.to_string();
+                targets.push(mt);
+            } else {
+                let sub_hints = hints::assign_hints(mark_targets.len(), &cfg.keys);
+                for (mut mt, sub) in mark_targets.into_iter().zip(sub_hints) {
+                    mt.hint = format!("{}{}", cfg.mark_key, sub);
+                    mt.is_subitem = true;
+                    targets.push(mt);
+                }
+            }
+        }
+
+        let reserve_mark_key = scope == Scope::All && !targets.is_empty();
+        let top_alphabet: Vec<char> = if reserve_mark_key {
+            let filtered: Vec<char> = cfg
+                .keys
+                .iter()
+                .copied()
+                .filter(|&c| c != cfg.mark_key)
+                .collect();
+            if filtered.len() >= 2 {
+                filtered
+            } else {
+                cfg.keys.clone()
+            }
+        } else {
+            cfg.keys.clone()
+        };
+
+        let base_hints = hints::assign_hints(groups.len(), &top_alphabet);
 
         for (mut group, base_hint) in groups.into_iter().zip(base_hints) {
             if group.subitems.is_empty() {
@@ -819,7 +911,7 @@ mod tests {
     fn single_tab_workspace_uses_one_key_and_multi_tab_uses_double_plus_subkeys() {
         let snap = sample_snapshot();
         let cfg = Config::default();
-        let model = JumpModel::build(&snap, &[], &cfg, Scope::All);
+        let model = JumpModel::build(&snap, &[], &[], &cfg, Scope::All);
 
         // Top-level slots:
         //   a = ws-1 (1 tab -> single key `a`)
@@ -872,11 +964,52 @@ mod tests {
         let snap = sample_snapshot();
         let mut cfg = Config::default();
         cfg.show_all_tabs = true;
-        let model = JumpModel::build(&snap, &[], &cfg, Scope::Tabs);
+        let model = JumpModel::build(&snap, &[], &[], &cfg, Scope::Tabs);
 
         assert_eq!(model.targets.len(), 6);
         assert_eq!(model.targets[0].hint, "a");
         assert_eq!(model.targets[5].hint, "f");
         assert!(model.targets.iter().all(|t| !t.is_subitem));
+    }
+
+    #[test]
+    fn marks_appear_first_under_m_key_without_collisions() {
+        let snap = sample_snapshot();
+        let cfg = Config::default();
+
+        // Single mark -> direct `m` key, appears first in list
+        let one_mark = vec![MarkEntry {
+            workspace_id: "ws-2".into(),
+            tab_id: "tab-2b".into(),
+            workspace_label: "garrick".into(),
+            tab_label: "review".into(),
+        }];
+        let model1 = JumpModel::build(&snap, &[], &one_mark, &cfg, Scope::All);
+        assert_eq!(model1.targets[0].kind, TargetKind::Mark);
+        assert_eq!(model1.targets[0].hint, "m");
+        assert_eq!(model1.targets[0].title, "garrick / review");
+        assert!(!model1.targets[0].is_subitem);
+
+        // Two marks -> `ma`, `mb` at the very top, prefix-free against all other items
+        let two_marks = vec![
+            MarkEntry {
+                workspace_id: "ws-2".into(),
+                tab_id: "tab-2b".into(),
+                workspace_label: "garrick".into(),
+                tab_label: "review".into(),
+            },
+            MarkEntry {
+                workspace_id: "ws-3".into(),
+                tab_id: "tab-3b".into(),
+                workspace_label: "prod-api".into(),
+                tab_label: "db".into(),
+            },
+        ];
+        let model2 = JumpModel::build(&snap, &[], &two_marks, &cfg, Scope::All);
+        assert_eq!(model2.targets[0].kind, TargetKind::Mark);
+        assert_eq!(model2.targets[0].hint, "ma");
+        assert_eq!(model2.targets[1].kind, TargetKind::Mark);
+        assert_eq!(model2.targets[1].hint, "mb");
+        assert!(model2.targets[2..].iter().all(|t| !t.hint.starts_with('m')));
     }
 }
