@@ -1,0 +1,60 @@
+id = "herdr-jumper"
+name = "Herdr Jumper"
+version = "0.1.0"
+min_herdr_version = "0.7.0"
+description = "Hint-key jumper for Herdr workspaces, remote targets, tabs, panes, and agents."
+platforms = ["linux", "macos"]
+
+[[build]]
+command = ["cargo", "build", "--release"]
+
+[[actions]]
+id = "jump"
+title = "Quick Jump"
+description = "Jump to any visible workspace, remote target, tab, pane, or agent with a single key"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumper", "open"]
+
+[[actions]]
+id = "jump-workspaces"
+title = "Quick Jump (Workspaces)"
+description = "Jump directly to a workspace"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumper", "open", "--scope", "workspaces"]
+
+[[actions]]
+id = "jump-tabs"
+title = "Quick Jump (Tabs)"
+description = "Jump directly to a tab in the active workspace"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumper", "open", "--scope", "tabs"]
+
+[[actions]]
+id = "jump-panes"
+title = "Quick Jump (Panes)"
+description = "Jump directly to a visible pane in the active tab"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumper", "open", "--scope", "panes"]
+
+[[actions]]
+id = "jump-agents"
+title = "Quick Jump (Agents)"
+description = "Jump directly to an active agent"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumper", "open", "--scope", "agents"]
+
+[[actions]]
+id = "jump-remote"
+title = "Quick Jump (Remote)"
+description = "Jump directly to a remote machine or mirrored remote workspace"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumper", "open", "--scope", "remote"]
+
+[[panes]]
+id = "jump"
+title = "Herdr Jumper"
+description = "Modal hint-key jump board"
+placement = "popup"
+width = "84%"
+height = "80%"
+command = ["sh", "-c", "exec \"${HERDR_PLUGIN_ROOT:-.}/target/release/herdr-jumper\" run"]

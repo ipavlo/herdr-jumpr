@@ -1,0 +1,213 @@
+use std::io::{self, Read, Write};
+use std::os::unix::io::RawFd;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+const STDIN_FD: RawFd = 0;
+const STDOUT_FD: RawFd = 1;
+const TCSANOW: i32 = 0;
+const POLLIN: i16 = 0x0001;
+
+const SIGHUP: i32 = 1;
+const SIGINT: i32 = 2;
+const SIGTERM: i32 = 15;
+const SIGWINCH: i32 = 28;
+
+#[cfg(target_os = "macos")]
+const TIOCGWINSZ: u64 = 0x4008_7468;
+#[cfg(not(target_os = "macos"))]
+const TIOCGWINSZ: u64 = 0x5413;
+
+static TERMINATE_REQUESTED: AtomicBool = AtomicBool::new(false);
+static RESIZE_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn handle_terminate(_sig: i32) {
+    TERMINATE_REQUESTED.store(true, Ordering::SeqCst);
+}
+
+extern "C" fn handle_winch(_sig: i32) {
+    RESIZE_REQUESTED.store(true, Ordering::SeqCst);
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+struct TermiosBuf([u8; 128]);
+
+#[repr(C)]
+struct WinSize {
+    ws_row: u16,
+    ws_col: u16,
+    ws_xpixel: u16,
+    ws_ypixel: u16,
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: i32,
+    events: i16,
+    revents: i16,
+}
+
+extern "C" {
+    fn tcgetattr(fd: i32, termios_p: *mut TermiosBuf) -> i32;
+    fn tcsetattr(fd: i32, optional_actions: i32, termios_p: *const TermiosBuf) -> i32;
+    fn cfmakeraw(termios_p: *mut TermiosBuf);
+    fn ioctl(fd: i32, request: u64, ...) -> i32;
+    fn poll(fds: *mut PollFd, nfds: u64, timeout: i32) -> i32;
+    fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
+}
+
+pub fn install_signal_handlers() {
+    unsafe {
+        signal(SIGINT, handle_terminate);
+        signal(SIGTERM, handle_terminate);
+        signal(SIGHUP, handle_terminate);
+        signal(SIGWINCH, handle_winch);
+    }
+}
+
+pub fn terminate_requested() -> bool {
+    TERMINATE_REQUESTED.load(Ordering::SeqCst)
+}
+
+pub fn take_resize_flag() -> bool {
+    RESIZE_REQUESTED.swap(false, Ordering::SeqCst)
+}
+
+pub fn terminal_size() -> (u16, u16) {
+    let mut ws = WinSize {
+        ws_row: 24,
+        ws_col: 80,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let rc = unsafe { ioctl(STDOUT_FD, TIOCGWINSZ, &mut ws as *mut WinSize) };
+    if rc == 0 && ws.ws_col > 0 && ws.ws_row > 0 {
+        (ws.ws_col, ws.ws_row)
+    } else {
+        (80, 24)
+    }
+}
+
+pub struct RawTerminal {
+    orig: TermiosBuf,
+    active: bool,
+}
+
+impl RawTerminal {
+    pub fn enter() -> io::Result<Self> {
+        let mut orig = TermiosBuf([0u8; 128]);
+        let rc = unsafe { tcgetattr(STDIN_FD, &mut orig as *mut TermiosBuf) };
+        if rc != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut raw = orig;
+        unsafe {
+            cfmakeraw(&mut raw as *mut TermiosBuf);
+            if tcsetattr(STDIN_FD, TCSANOW, &raw as *const TermiosBuf) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        let mut out = io::stdout();
+        // Enter alternate screen, hide cursor, clear screen
+        let _ = out.write_all(b"\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H");
+        let _ = out.flush();
+
+        Ok(Self { orig, active: true })
+    }
+
+    pub fn leave(&mut self) {
+        if !self.active {
+            return;
+        }
+        self.active = false;
+        let mut out = io::stdout();
+        let _ = out.write_all(b"\x1b[0m\x1b[?25h\x1b[?1049l");
+        let _ = out.flush();
+        unsafe {
+            tcsetattr(STDIN_FD, TCSANOW, &self.orig as *const TermiosBuf);
+        }
+    }
+}
+
+impl Drop for RawTerminal {
+    fn drop(&mut self) {
+        self.leave();
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyEvent {
+    Char(char),
+    Escape,
+    Backspace,
+    Tab,
+    Enter,
+    Resize,
+    Cancel,
+    Timeout,
+}
+
+fn poll_stdin(timeout_ms: i32) -> bool {
+    let mut pfd = PollFd {
+        fd: STDIN_FD,
+        events: POLLIN,
+        revents: 0,
+    };
+    let n = unsafe { poll(&mut pfd as *mut PollFd, 1, timeout_ms) };
+    n > 0 && (pfd.revents & POLLIN) != 0
+}
+
+fn read_byte() -> io::Result<Option<u8>> {
+    let mut buf = [0u8; 1];
+    match io::stdin().read(&mut buf) {
+        Ok(0) => Ok(None),
+        Ok(_) => Ok(Some(buf[0])),
+        Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Waits up to `timeout_ms` for a key press or resize/cancel signal.
+pub fn read_key_event(timeout_ms: i32) -> io::Result<KeyEvent> {
+    if terminate_requested() {
+        return Ok(KeyEvent::Cancel);
+    }
+    if take_resize_flag() {
+        return Ok(KeyEvent::Resize);
+    }
+    if !poll_stdin(timeout_ms) {
+        if terminate_requested() {
+            return Ok(KeyEvent::Cancel);
+        }
+        if take_resize_flag() {
+            return Ok(KeyEvent::Resize);
+        }
+        return Ok(KeyEvent::Timeout);
+    }
+
+    let Some(b) = read_byte()? else {
+        return Ok(KeyEvent::Cancel);
+    };
+
+    match b {
+        0x03 | 0x07 | 0x04 => Ok(KeyEvent::Cancel), // Ctrl-C, Ctrl-G, Ctrl-D
+        0x7f | 0x08 => Ok(KeyEvent::Backspace),
+        b'\t' => Ok(KeyEvent::Tab),
+        b'\r' | b'\n' => Ok(KeyEvent::Enter),
+        0x1b => {
+            // Distinguish lone Escape from escape sequences (arrow keys, mouse, etc.)
+            if poll_stdin(25) {
+                while poll_stdin(5) {
+                    if read_byte()?.is_none() {
+                        break;
+                    }
+                }
+                Ok(KeyEvent::Timeout)
+            } else {
+                Ok(KeyEvent::Escape)
+            }
+        }
+        0x20..=0x7e => Ok(KeyEvent::Char(b as char)),
+        _ => Ok(KeyEvent::Timeout),
+    }
+}

@@ -1,0 +1,43 @@
+# Optional user configuration for herdr-jumper
+# Place this file at: $(herdr plugin config-dir herdr-jumper)/config.toml
+# (typically ~/.config/herdr/plugins/config/herdr-jumper/config.toml)
+
+# Hint key sequence used by the prefix-free hint tree.
+# Default is alphabetical; switch to "asdfghjklqwertyuiopzxcvbnm" for home-row order.
+keys = "abcdefghijklmnopqrstuvwxyz"
+
+# Inject live `$jump` hint badges into Herdr's sidebar while jump mode is open.
+# Automatically cleared on jump, cancel, or TTL expiry.
+sidebar_badges = true
+
+# Metadata token name exposed to `[ui.sidebar.spaces]` and `[ui.sidebar.agents]`.
+badge_token = "jump"
+
+# Format string rendered in the sidebar (`{key}` is replaced with the active hint).
+badge_format = "[{key}]"
+
+# Crash-safety TTL in milliseconds for sidebar badges.
+badge_ttl_ms = 15000
+
+# Modal popup dimensions (percentage string like "84%" or integer terminal cells).
+popup_width = "84%"
+popup_height = "80%"
+
+# Toggle target categories.
+show_workspaces = true
+show_tabs = true
+show_all_tabs = false    # true shows tabs across all workspaces, not just the active workspace
+show_panes = true
+show_agents = true
+show_remote = true
+
+# Include the currently focused item in hint assignment.
+include_current = true
+
+# Extra workspace label prefixes treated as remote workspaces (in addition to
+# `machine`/`host`/`remote` metadata tokens and `host:workspace` labels).
+remote_prefixes = []
+
+# Timeout (ms) when probing `herdr machine status --json` on newer/preview Herdr builds.
+# Set to 0 to skip probing `herdr machine`.
+remote_probe_timeout_ms = 180
