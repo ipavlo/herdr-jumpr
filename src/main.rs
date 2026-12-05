@@ -200,10 +200,10 @@ fn cmd_mark(args: &[String]) -> Result<(), String> {
             if cfg.mark_toast {
                 match outcome {
                     ToggleOutcome::Added => {
-                        let _ = client.show_toast("Marked position", Some(&display));
+                        let _ = client.show_toast("Mark added", Some(&display));
                     }
                     ToggleOutcome::Removed => {
-                        let _ = client.show_toast("Removed mark", Some(&display));
+                        let _ = client.show_toast("Mark removed", Some(&display));
                     }
                 }
             }

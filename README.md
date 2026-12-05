@@ -125,7 +125,16 @@ rows = [
 
 When jump mode is closed, `$jump` is unset and takes no space.
 
-### 3. Reload Herdr config (no restart required)
+### 3. (Optional) Enable in-app toast notifications for marks
+
+Herdr disables in-app toasts by default (`delivery = "off"`). To see `"Mark added"` / `"Mark removed"` toasts when pressing `Ctrl-B ;`, enable Herdr toasts in `~/.config/herdr/config.toml`:
+
+```toml
+[ui.toast]
+delivery = "herdr"
+```
+
+### 4. Reload Herdr config (no restart required)
 
 Apply the new keybinding and sidebar layout live:
 
