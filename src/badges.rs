@@ -4,7 +4,7 @@ use crate::config::Config;
 use crate::herdr::HerdrClient;
 use crate::targets::{JumpTarget, TargetKind};
 
-const BADGE_SOURCE: &str = "herdr-jumper";
+const BADGE_SOURCE: &str = "herdr-jumpr";
 
 /// Manages in-place `$jump` sidebar badges via Herdr's workspace & pane metadata API.
 /// Automatically clears all injected badges on `Drop` (and also uses `ttl_ms` as a crash safety net).

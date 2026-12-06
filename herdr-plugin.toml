@@ -1,5 +1,5 @@
-id = "herdr-jumper"
-name = "Herdr Jumper"
+id = "herdr-jumpr"
+name = "Herdr Jumpr"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Hint-key jumper for Herdr workspaces, remote targets, tabs, panes, and agents."
@@ -13,69 +13,69 @@ id = "jump"
 title = "Quick Jump"
 description = "Jump to any visible workspace, remote target, tab, pane, or agent with a single key"
 contexts = ["global", "workspace", "tab", "pane"]
-command = ["target/release/herdr-jumper", "open"]
+command = ["target/release/herdr-jumpr", "open"]
 
 [[actions]]
 id = "mark"
 title = "Toggle Mark"
 description = "Mark or unmark the current (workspace, tab) position for quick jump under m"
 contexts = ["global", "workspace", "tab", "pane"]
-command = ["target/release/herdr-jumper", "mark"]
+command = ["target/release/herdr-jumpr", "mark"]
 
 [[actions]]
 id = "clear-marks"
 title = "Clear Marks"
 description = "Clear all saved jump marks"
 contexts = ["global", "workspace", "tab", "pane"]
-command = ["target/release/herdr-jumper", "mark", "clear"]
+command = ["target/release/herdr-jumpr", "mark", "clear"]
 
 [[actions]]
 id = "jump-marks"
 title = "Quick Jump (Marks)"
 description = "Jump directly to a saved mark"
 contexts = ["global", "workspace", "tab", "pane"]
-command = ["target/release/herdr-jumper", "open", "--scope", "marks"]
+command = ["target/release/herdr-jumpr", "open", "--scope", "marks"]
 
 [[actions]]
 id = "jump-workspaces"
 title = "Quick Jump (Workspaces)"
 description = "Jump directly to a workspace"
 contexts = ["global", "workspace", "tab", "pane"]
-command = ["target/release/herdr-jumper", "open", "--scope", "workspaces"]
+command = ["target/release/herdr-jumpr", "open", "--scope", "workspaces"]
 
 [[actions]]
 id = "jump-tabs"
 title = "Quick Jump (Tabs)"
 description = "Jump directly to a tab in the active workspace"
 contexts = ["global", "workspace", "tab", "pane"]
-command = ["target/release/herdr-jumper", "open", "--scope", "tabs"]
+command = ["target/release/herdr-jumpr", "open", "--scope", "tabs"]
 
 [[actions]]
 id = "jump-panes"
 title = "Quick Jump (Panes)"
 description = "Jump directly to a visible pane in the active tab"
 contexts = ["global", "workspace", "tab", "pane"]
-command = ["target/release/herdr-jumper", "open", "--scope", "panes"]
+command = ["target/release/herdr-jumpr", "open", "--scope", "panes"]
 
 [[actions]]
 id = "jump-agents"
 title = "Quick Jump (Agents)"
 description = "Jump directly to an active agent"
 contexts = ["global", "workspace", "tab", "pane"]
-command = ["target/release/herdr-jumper", "open", "--scope", "agents"]
+command = ["target/release/herdr-jumpr", "open", "--scope", "agents"]
 
 [[actions]]
 id = "jump-remote"
 title = "Quick Jump (Remote)"
 description = "Jump directly to a remote machine or mirrored remote workspace"
 contexts = ["global", "workspace", "tab", "pane"]
-command = ["target/release/herdr-jumper", "open", "--scope", "remote"]
+command = ["target/release/herdr-jumpr", "open", "--scope", "remote"]
 
 [[panes]]
 id = "jump"
-title = "Herdr Jumper"
+title = "Herdr Jumpr"
 description = "Modal hint-key jump board"
 placement = "popup"
 width = "84%"
 height = "80%"
-command = ["sh", "-c", "exec \"${HERDR_PLUGIN_ROOT:-.}/target/release/herdr-jumper\" run"]
+command = ["sh", "-c", "exec \"${HERDR_PLUGIN_ROOT:-.}/target/release/herdr-jumpr\" run"]

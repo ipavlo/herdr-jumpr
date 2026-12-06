@@ -22,7 +22,7 @@ use targets::{JumpModel, Scope};
 use tty::{KeyEvent, RawTerminal};
 use ui::RenderState;
 
-const PLUGIN_ID: &str = "herdr-jumper";
+const PLUGIN_ID: &str = "herdr-jumpr";
 const JUMP_ENTRYPOINT: &str = "jump";
 
 fn main() {
@@ -37,35 +37,35 @@ fn main() {
             Ok(())
         }
         Some("--version" | "-V") => {
-            println!("herdr-jumper {}", env!("CARGO_PKG_VERSION"));
+            println!("herdr-jumpr {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         Some(other) => Err(format!("unknown subcommand '{}' (try --help)", other)),
     };
 
     if let Err(err) = res {
-        eprintln!("herdr-jumper: {}", err);
+        eprintln!("herdr-jumpr: {}", err);
         process::exit(1);
     }
 }
 
 fn print_help() {
     println!(
-        "herdr-jumper {} — Hint-key jumper plugin for Herdr
+        "herdr-jumpr {} — Hint-key jumper plugin for Herdr
 
 USAGE:
-  herdr-jumper open [--scope <all|marks|workspaces|remote|tabs|panes|agents>]
+  herdr-jumpr open [--scope <all|marks|workspaces|remote|tabs|panes|agents>]
       Open the interactive jump popup inside Herdr via the socket API.
-      (Used by the `herdr-jumper.jump` plugin action bound to Ctrl-B f.)
+      (Used by the `herdr-jumpr.jump` plugin action bound to Ctrl-B f.)
 
-  herdr-jumper run [--scope <all|marks|workspaces|remote|tabs|panes|agents>] [--no-badges]
+  herdr-jumpr run [--scope <all|marks|workspaces|remote|tabs|panes|agents>] [--no-badges]
       Run the interactive jump TUI directly in the current terminal/popup.
 
-  herdr-jumper mark [toggle|clear|list]
+  herdr-jumpr mark [toggle|clear|list]
       Mark/unmark the current (workspace, tab) position, clear all marks, or list marks.
-      (Used by the `herdr-jumper.mark` plugin action bound to Ctrl-B ;.)
+      (Used by the `herdr-jumpr.mark` plugin action bound to Ctrl-B ;.)
 
-  herdr-jumper list [--scope <...>] [--json]
+  herdr-jumpr list [--scope <...>] [--json]
       Print the current jump targets and their assigned hint keys (for scripting/debugging).
 ",
         env!("CARGO_PKG_VERSION")
@@ -73,7 +73,7 @@ USAGE:
 }
 
 fn parse_scope_arg(args: &[String]) -> Result<(Scope, bool), String> {
-    let mut scope = env::var("HERDR_JUMPER_SCOPE")
+    let mut scope = env::var("HERDR_JUMPR_SCOPE")
         .ok()
         .and_then(|s| Scope::from_str(&s))
         .unwrap_or(Scope::All);
@@ -100,7 +100,7 @@ fn parse_scope_arg(args: &[String]) -> Result<(Scope, bool), String> {
 }
 
 /// Resolves the plugin root directory from `HERDR_PLUGIN_ROOT` or the running executable path
-/// (`<plugin_root>/target/release/herdr-jumper`).
+/// (`<plugin_root>/target/release/herdr-jumpr`).
 fn resolve_plugin_root() -> Option<String> {
     if let Ok(root) = env::var("HERDR_PLUGIN_ROOT") {
         if !root.is_empty() {
@@ -108,7 +108,7 @@ fn resolve_plugin_root() -> Option<String> {
         }
     }
     let exe = env::current_exe().ok()?;
-    // <root>/target/release/herdr-jumper -> <root>
+    // <root>/target/release/herdr-jumpr -> <root>
     let root = exe.parent()?.parent()?.parent()?;
     if root.join("herdr-plugin.toml").exists() {
         return Some(root.to_string_lossy().into_owned());
@@ -125,7 +125,7 @@ fn cmd_open(args: &[String]) -> Result<(), String> {
     let plugin_root = resolve_plugin_root();
     let mut extra_env = BTreeMap::new();
     extra_env.insert(
-        "HERDR_JUMPER_SCOPE".to_string(),
+        "HERDR_JUMPR_SCOPE".to_string(),
         scope.label().to_ascii_lowercase(),
     );
     if let Some(ref root) = plugin_root {
@@ -142,7 +142,7 @@ fn cmd_open(args: &[String]) -> Result<(), String> {
         }
     }
     if no_badges {
-        extra_env.insert("HERDR_JUMPER_SIDEBAR_BADGES".to_string(), "false".to_string());
+        extra_env.insert("HERDR_JUMPR_SIDEBAR_BADGES".to_string(), "false".to_string());
     }
 
     client.open_jump_popup(

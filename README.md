@@ -1,4 +1,4 @@
-# herdr-jumper
+# herdr-jumpr
 
 Fast hint-key navigation plugin for [Herdr](https://herdr.dev).
 
@@ -12,8 +12,8 @@ Trigger jump mode with **`Ctrl-B f`** (`prefix+f`), see every visible target lab
   ├─ [ab] Tab    1: main          (1p)
   ├─ [ac] Tab    2: review        (1p)
   └─ [ad] Tab    3: logs          (1p)
-[b]  Workspace   2 herdr-jumper   (1t/1p)
-[c]  Pane        shell            (…/Code/herdr-jumper)
+[b]  Workspace   2 herdr-jumpr   (1t/1p)
+[c]  Pane        shell            (…/Code/herdr-jumpr)
 [d]  Agent       claude           (api/main · working)
 ```
 
@@ -43,18 +43,18 @@ Trigger jump mode with **`Ctrl-B f`** (`prefix+f`), see every visible target lab
 ### Option 1: Install from GitHub (recommended)
 
 ```bash
-herdr plugin install <owner>/herdr-jumper
+herdr plugin install ipavlo/herdr-jumpr
 ```
 
-Herdr clones the repository, prompts to run `cargo build --release` from `herdr-plugin.toml`, and registers the plugin automatically.
+Herdr clones the repository, prompts to run `cargo build --release` from `herdr-plugin.toml`, and registers the plugin automatically. Pass `--ref <tag-or-branch>` to pin a specific version, or `-y` to skip confirmation.
 
 ### Option 2: Install from a local clone
 
 > Note: `herdr plugin link` does **not** run `[[build]]` automatically — build the release binary first.
 
 ```bash
-git clone https://github.com/<owner>/herdr-jumper.git
-cd herdr-jumper
+git clone https://github.com/ipavlo/herdr-jumpr.git
+cd herdr-jumpr
 cargo build --release
 herdr plugin link "$PWD"
 ```
@@ -81,13 +81,13 @@ Add this to `~/.config/herdr/config.toml`:
 [[keys.command]]
 key = "prefix+f"          # or "prefix+shift+j" (Ctrl-B J)
 type = "plugin_action"
-command = "herdr-jumper.jump"
+command = "herdr-jumpr.jump"
 description = "Quick jump to workspace, remote, tab, pane, or agent"
 
 [[keys.command]]
 key = "prefix+semicolon"  # Ctrl-B ; to mark/unmark current (workspace, tab)
 type = "plugin_action"
-command = "herdr-jumper.mark"
+command = "herdr-jumpr.mark"
 description = "Toggle jump mark for current workspace and tab"
 ```
 
@@ -95,15 +95,15 @@ description = "Toggle jump mark for current workspace and tab"
 
 | Action ID | Target scope |
 | --- | --- |
-| `herdr-jumper.jump` | All visible targets (marks first under `m`, workspaces + nested tabs, remote, panes, agents) |
-| `herdr-jumper.mark` | Toggle mark for the current `(workspace, tab)` position |
-| `herdr-jumper.clear-marks` | Clear all saved marks |
-| `herdr-jumper.jump-marks` | Saved marks with direct single-key hints |
-| `herdr-jumper.jump-workspaces` | Workspaces (with nested multi-tab subitems) |
-| `herdr-jumper.jump-tabs` | Tabs with direct single-key hints |
-| `herdr-jumper.jump-panes` | Visible panes in the active tab |
-| `herdr-jumper.jump-agents` | Active agents |
-| `herdr-jumper.jump-remote` | Remote machines and mirrored remote workspaces |
+| `herdr-jumpr.jump` | All visible targets (marks first under `m`, workspaces + nested tabs, remote, panes, agents) |
+| `herdr-jumpr.mark` | Toggle mark for the current `(workspace, tab)` position |
+| `herdr-jumpr.clear-marks` | Clear all saved marks |
+| `herdr-jumpr.jump-marks` | Saved marks with direct single-key hints |
+| `herdr-jumpr.jump-workspaces` | Workspaces (with nested multi-tab subitems) |
+| `herdr-jumpr.jump-tabs` | Tabs with direct single-key hints |
+| `herdr-jumpr.jump-panes` | Visible panes in the active tab |
+| `herdr-jumpr.jump-agents` | Active agents |
+| `herdr-jumpr.jump-remote` | Remote machines and mirrored remote workspaces |
 
 ### 2. (Optional) Enable live `$jump` badges in Herdr's sidebar
 
@@ -142,7 +142,7 @@ Apply the new keybinding and sidebar layout live:
 herdr server reload-config
 ```
 
-Or press **`Ctrl-B Shift-R`** inside Herdr. You can press **`Ctrl-B ?`** afterward to confirm `prefix+f` appears in your active keymap.
+Or press **`Ctrl-B Shift-R`** inside Herdr. You can press **`Ctrl-B ?`** afterward to confirm `prefix+f` and `prefix+semicolon` appear in your active keymap.
 
 ---
 
@@ -163,14 +163,14 @@ Or press **`Ctrl-B Shift-R`** inside Herdr. You can press **`Ctrl-B ?`** afterwa
 To customize hint keys, popup size, or visible categories, find your plugin config directory:
 
 ```bash
-herdr plugin config-dir herdr-jumper
+herdr plugin config-dir herdr-jumpr
 ```
 
-Copy [`config.example.toml`](config.example.toml) to `$(herdr plugin config-dir herdr-jumper)/config.toml`:
+Copy [`config.example.toml`](config.example.toml) to `$(herdr plugin config-dir herdr-jumpr)/config.toml`:
 
 ```bash
-mkdir -p "$(herdr plugin config-dir herdr-jumper)"
-cp config.example.toml "$(herdr plugin config-dir herdr-jumper)/config.toml"
+mkdir -p "$(herdr plugin config-dir herdr-jumpr)"
+cp config.example.toml "$(herdr plugin config-dir herdr-jumpr)/config.toml"
 ```
 
 Key options (all optional):
@@ -197,14 +197,16 @@ Key options (all optional):
 
 - **Check plugin status:** `herdr plugin list`
 - **Inspect plugin error logs:** `herdr plugin log`
-- **Inspect detected targets & hints from CLI:** `./target/release/herdr-jumper list` (or `--json`)
+- **Inspect detected targets & hints from CLI:** `./target/release/herdr-jumpr list` (or `--json`)
 - **Temporarily disable / re-enable:**
   ```bash
-  herdr plugin disable herdr-jumper
-  herdr plugin enable herdr-jumper
+  herdr plugin disable herdr-jumpr
+  herdr plugin enable herdr-jumpr
   ```
-- **Uninstall (GitHub install):** `herdr plugin uninstall herdr-jumper`
-- **Unlink (local clone):** `herdr plugin unlink herdr-jumper`
+- **Update (GitHub install):** re-run `herdr plugin install ipavlo/herdr-jumpr`
+- **Update (local clone):** `git pull && cargo build --release` *(no restart or relink needed unless `herdr-plugin.toml` changed)*
+- **Uninstall (GitHub install):** `herdr plugin uninstall herdr-jumpr`
+- **Unlink (local clone):** `herdr plugin unlink herdr-jumpr`
 
 ---
 

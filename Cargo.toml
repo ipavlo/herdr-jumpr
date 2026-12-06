@@ -1,12 +1,12 @@
 [package]
-name = "herdr-jumper"
+name = "herdr-jumpr"
 version = "0.1.0"
 edition = "2021"
 description = "Hint-key jumper plugin for Herdr workspaces, remote targets, tabs, panes, and agents"
 license = "MIT"
 
 [[bin]]
-name = "herdr-jumper"
+name = "herdr-jumpr"
 path = "src/main.rs"
 
 [profile.release]

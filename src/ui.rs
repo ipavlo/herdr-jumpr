@@ -79,7 +79,7 @@ fn draw_header(buf: &mut String, w: usize, state: &RenderState<'_>) {
     move_to(buf, 1, 2);
     buf.push_str(BOLD);
     buf.push_str(FG_ACCENT);
-    buf.push_str("⚡ HERDR JUMPER");
+    buf.push_str("⚡ HERDR JUMPR");
     buf.push_str(RESET);
 
     buf.push_str("  ");

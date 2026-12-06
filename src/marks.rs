@@ -157,7 +157,7 @@ fn default_marks_path() -> PathBuf {
                 .join("herdr")
                 .join("plugins")
                 .join("state")
-                .join("herdr-jumper")
+                .join("herdr-jumpr")
                 .join("marks.json");
         }
     }
@@ -168,11 +168,11 @@ fn default_marks_path() -> PathBuf {
                 .join("herdr")
                 .join("plugins")
                 .join("state")
-                .join("herdr-jumper")
+                .join("herdr-jumpr")
                 .join("marks.json");
         }
     }
-    PathBuf::from("/tmp/herdr-jumper-marks.json")
+    PathBuf::from("/tmp/herdr-jumpr-marks.json")
 }
 
 fn parse_marks_json(text: &str) -> Option<Vec<MarkEntry>> {
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn toggle_save_and_reload_marks() {
-        let path = env::temp_dir().join(format!("herdr-jumper-marks-test-{}.json", std::process::id()));
+        let path = env::temp_dir().join(format!("herdr-jumpr-marks-test-{}.json", std::process::id()));
         let _ = fs::remove_file(&path);
 
         let mut store = MarkStore::load_from(path.clone());

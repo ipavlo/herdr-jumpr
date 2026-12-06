@@ -96,13 +96,13 @@ impl Config {
             }
         }
         // Env overrides for quick experimentation or scoped invocations
-        if let Ok(keys) = env::var("HERDR_JUMPER_KEYS") {
+        if let Ok(keys) = env::var("HERDR_JUMPR_KEYS") {
             let parsed = sanitize_keys(&keys);
             if parsed.len() >= 2 {
                 cfg.keys = parsed;
             }
         }
-        if let Ok(val) = env::var("HERDR_JUMPER_SIDEBAR_BADGES") {
+        if let Ok(val) = env::var("HERDR_JUMPR_SIDEBAR_BADGES") {
             if let Some(b) = parse_bool(&val) {
                 cfg.sidebar_badges = b;
             }
@@ -252,7 +252,7 @@ fn config_file_path() -> Option<PathBuf> {
                     .join("herdr")
                     .join("plugins")
                     .join("config")
-                    .join("herdr-jumper")
+                    .join("herdr-jumpr")
                     .join("config.toml"),
             );
         }
@@ -265,7 +265,7 @@ fn config_file_path() -> Option<PathBuf> {
                     .join("herdr")
                     .join("plugins")
                     .join("config")
-                    .join("herdr-jumper")
+                    .join("herdr-jumpr")
                     .join("config.toml"),
             );
         }

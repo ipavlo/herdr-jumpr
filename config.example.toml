@@ -1,6 +1,6 @@
-# Optional user configuration for herdr-jumper
-# Place this file at: $(herdr plugin config-dir herdr-jumper)/config.toml
-# (typically ~/.config/herdr/plugins/config/herdr-jumper/config.toml)
+# Optional user configuration for herdr-jumpr
+# Place this file at: $(herdr plugin config-dir herdr-jumpr)/config.toml
+# (typically ~/.config/herdr/plugins/config/herdr-jumpr/config.toml)
 
 # Hint key sequence used by the prefix-free hint tree.
 # Default is alphabetical; switch to "asdfghjklqwertyuiopzxcvbnm" for home-row order.

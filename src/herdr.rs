@@ -763,7 +763,7 @@ mod tests {
     #[test]
     fn socket_roundtrip_snapshot_badges_and_focus() {
         let sock_path = env::temp_dir().join(format!(
-            "herdr-jumper-test-{}-{}.sock",
+            "herdr-jumpr-test-{}-{}.sock",
             std::process::id(),
             REQ_COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
