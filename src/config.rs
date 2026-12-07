@@ -245,6 +245,18 @@ fn config_file_path() -> Option<PathBuf> {
             return Some(PathBuf::from(dir).join("config.toml"));
         }
     }
+    if let Ok(appdata) = env::var("APPDATA") {
+        if !appdata.is_empty() {
+            return Some(
+                PathBuf::from(appdata)
+                    .join("herdr")
+                    .join("plugins")
+                    .join("config")
+                    .join("herdr-jumpr")
+                    .join("config.toml"),
+            );
+        }
+    }
     if let Ok(xdg) = env::var("XDG_CONFIG_HOME") {
         if !xdg.is_empty() {
             return Some(

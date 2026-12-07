@@ -151,6 +151,16 @@ fn default_marks_path() -> PathBuf {
             return PathBuf::from(cfg_dir).join("marks.json");
         }
     }
+    if let Ok(appdata) = env::var("APPDATA") {
+        if !appdata.is_empty() {
+            return PathBuf::from(appdata)
+                .join("herdr")
+                .join("plugins")
+                .join("state")
+                .join("herdr-jumpr")
+                .join("marks.json");
+        }
+    }
     if let Ok(xdg) = env::var("XDG_CONFIG_HOME") {
         if !xdg.is_empty() {
             return PathBuf::from(xdg)
@@ -172,7 +182,7 @@ fn default_marks_path() -> PathBuf {
                 .join("marks.json");
         }
     }
-    PathBuf::from("/tmp/herdr-jumpr-marks.json")
+    env::temp_dir().join("herdr-jumpr-marks.json")
 }
 
 fn parse_marks_json(text: &str) -> Option<Vec<MarkEntry>> {

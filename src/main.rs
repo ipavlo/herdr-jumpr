@@ -23,6 +23,9 @@ use tty::{KeyEvent, RawTerminal};
 use ui::RenderState;
 
 const PLUGIN_ID: &str = "herdr-jumpr";
+#[cfg(windows)]
+const JUMP_ENTRYPOINT: &str = "jump-win";
+#[cfg(not(windows))]
 const JUMP_ENTRYPOINT: &str = "jump";
 
 fn main() {

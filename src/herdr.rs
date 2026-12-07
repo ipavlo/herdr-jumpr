@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -208,11 +209,6 @@ impl HerdrClient {
             .as_ref()
             .ok_or_else(|| "HERDR_SOCKET_PATH not set and default socket not found".to_string())?;
 
-        let mut stream = UnixStream::connect(sock)
-            .map_err(|e| format!("failed to connect to Herdr socket {}: {}", sock.display(), e))?;
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-
         let id = format!("hj-{}", REQ_COUNTER.fetch_add(1, Ordering::Relaxed));
         let payload = JsonValue::obj(vec![
             ("id", JsonValue::String(id.clone())),
@@ -222,44 +218,18 @@ impl HerdrClient {
         let mut line = payload.to_json_string();
         line.push('\n');
 
-        stream
-            .write_all(line.as_bytes())
-            .map_err(|e| format!("failed writing request '{}': {}", method, e))?;
-        stream
-            .flush()
-            .map_err(|e| format!("failed flushing request '{}': {}", method, e))?;
-
-        let mut reader = BufReader::new(stream);
-        let mut resp_line = String::new();
-        loop {
-            resp_line.clear();
-            let n = reader
-                .read_line(&mut resp_line)
-                .map_err(|e| format!("failed reading response for '{}': {}", method, e))?;
-            if n == 0 {
-                return Err(format!("EOF from Herdr socket on '{}'", method));
-            }
-            let trimmed = resp_line.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            let parsed = json::parse(trimmed)
-                .map_err(|e| format!("invalid JSON from Herdr socket: {}", e))?;
-            if let Some(resp_id) = parsed.get_str("id") {
-                if resp_id != id {
-                    continue;
-                }
-            }
-            if let Some(err) = parsed.get("error") {
-                let code = err.get_str("code").unwrap_or("unknown");
-                let msg = err.get_str("message").unwrap_or("request failed");
-                return Err(format!("Herdr API error [{}]: {}", code, msg));
-            }
-            if let Some(result) = parsed.get("result") {
-                return Ok(result.clone());
-            }
-            return Ok(parsed);
+        let response_line = send_ndjson_request(sock, &id, method, &line)?;
+        let parsed = json::parse(response_line.trim())
+            .map_err(|e| format!("invalid JSON from Herdr socket: {}", e))?;
+        if let Some(err) = parsed.get("error") {
+            let code = err.get_str("code").unwrap_or("unknown");
+            let msg = err.get_str("message").unwrap_or("request failed");
+            return Err(format!("Herdr API error [{}]: {}", code, msg));
         }
+        if let Some(result) = parsed.get("result") {
+            return Ok(result.clone());
+        }
+        Ok(parsed)
     }
 
     pub fn session_snapshot(&self) -> Result<SessionSnapshot, String> {
@@ -504,30 +474,132 @@ impl HerdrClient {
     }
 }
 
+#[cfg(unix)]
+fn send_ndjson_request(
+    sock: &std::path::Path,
+    expected_id: &str,
+    method: &str,
+    line: &str,
+) -> Result<String, String> {
+    let mut stream = UnixStream::connect(sock)
+        .map_err(|e| format!("failed to connect to Herdr socket {}: {}", sock.display(), e))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+
+    stream
+        .write_all(line.as_bytes())
+        .map_err(|e| format!("failed writing request '{}': {}", method, e))?;
+    stream
+        .flush()
+        .map_err(|e| format!("failed flushing request '{}': {}", method, e))?;
+
+    read_matching_response(BufReader::new(stream), expected_id, method)
+}
+
+#[cfg(windows)]
+fn send_ndjson_request(
+    pipe: &std::path::Path,
+    expected_id: &str,
+    method: &str,
+    line: &str,
+) -> Result<String, String> {
+    use std::fs::OpenOptions;
+
+    const ERROR_PIPE_BUSY: i32 = 231;
+    let mut file = None;
+    let mut last_err = None;
+    for _ in 0..12 {
+        match OpenOptions::new().read(true).write(true).open(pipe) {
+            Ok(f) => {
+                file = Some(f);
+                break;
+            }
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
+                last_err = Some(e);
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            Err(e) => {
+                last_err = Some(e);
+                break;
+            }
+        }
+    }
+    let mut stream = file.ok_or_else(|| {
+        format!(
+            "failed to connect to Herdr named pipe {}: {}",
+            pipe.display(),
+            last_err
+                .map(|e| e.to_string())
+                .unwrap_or_else(|| "pipe busy".to_string())
+        )
+    })?;
+
+    stream
+        .write_all(line.as_bytes())
+        .map_err(|e| format!("failed writing request '{}': {}", method, e))?;
+    stream
+        .flush()
+        .map_err(|e| format!("failed flushing request '{}': {}", method, e))?;
+
+    read_matching_response(BufReader::new(stream), expected_id, method)
+}
+
+fn read_matching_response<R: BufRead>(
+    mut reader: R,
+    expected_id: &str,
+    method: &str,
+) -> Result<String, String> {
+    let mut resp_line = String::new();
+    loop {
+        resp_line.clear();
+        let n = reader
+            .read_line(&mut resp_line)
+            .map_err(|e| format!("failed reading response for '{}': {}", method, e))?;
+        if n == 0 {
+            return Err(format!("EOF from Herdr socket on '{}'", method));
+        }
+        let trimmed = resp_line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Ok(parsed) = json::parse(trimmed) {
+            if let Some(resp_id) = parsed.get_str("id") {
+                if resp_id != expected_id {
+                    continue;
+                }
+            }
+        }
+        return Ok(resp_line);
+    }
+}
+
 fn resolve_socket_path() -> Option<PathBuf> {
     if let Ok(p) = env::var("HERDR_SOCKET_PATH") {
         if !p.is_empty() {
             return Some(PathBuf::from(p));
         }
     }
-    if let Ok(cfg) = env::var("HERDR_CONFIG_PATH") {
-        if !cfg.is_empty() {
-            let p = PathBuf::from(cfg);
-            if let Some(dir) = p.parent() {
-                let candidate = dir.join("herdr.sock");
-                if candidate.exists() {
-                    return Some(candidate);
+    #[cfg(unix)]
+    {
+        if let Ok(cfg) = env::var("HERDR_CONFIG_PATH") {
+            if !cfg.is_empty() {
+                let p = PathBuf::from(cfg);
+                if let Some(dir) = p.parent() {
+                    let candidate = dir.join("herdr.sock");
+                    if candidate.exists() {
+                        return Some(candidate);
+                    }
                 }
             }
         }
-    }
-    if let Ok(home) = env::var("HOME") {
-        let candidate = PathBuf::from(home)
-            .join(".config")
-            .join("herdr")
-            .join("herdr.sock");
-        if candidate.exists() {
-            return Some(candidate);
+        if let Ok(home) = env::var("HOME") {
+            let candidate = PathBuf::from(home)
+                .join(".config")
+                .join("herdr")
+                .join("herdr.sock");
+            if candidate.exists() {
+                return Some(candidate);
+            }
         }
     }
     None
@@ -756,12 +828,12 @@ mod tests {
     use crate::badges::SidebarBadges;
     use crate::config::Config;
     use crate::targets::{execute_jump, JumpModel, Scope};
-    use std::os::unix::net::UnixListener;
-    use std::sync::{Arc, Mutex};
-    use std::thread;
-
+    #[cfg(unix)]
     #[test]
     fn socket_roundtrip_snapshot_badges_and_focus() {
+        use std::os::unix::net::UnixListener;
+        use std::sync::{Arc, Mutex};
+        use std::thread;
         let sock_path = env::temp_dir().join(format!(
             "herdr-jumpr-test-{}-{}.sock",
             std::process::id(),

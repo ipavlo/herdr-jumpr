@@ -32,7 +32,7 @@ Trigger jump mode with **`Ctrl-B f`** (`prefix+f`), see every visible target lab
 
 - **Herdr** `>= 0.7.0`
 - **Rust / Cargo** (`cargo` on your `PATH`, used by the plugin's `[[build]]` step)
-- **OS:** Linux or macOS
+- **OS:** Linux, macOS, or Windows
 
 ---
 
@@ -69,7 +69,9 @@ herdr plugin list
 
 ## Setup
 
-### 1. Bind a key in `~/.config/herdr/config.toml`
+### 1. Bind a key in `config.toml`
+
+*(Config file path: `~/.config/herdr/config.toml` on Linux/macOS, or `%APPDATA%\herdr\config.toml` on Windows.)*
 
 Herdr plugins do not claim default keybindings automatically; keybindings live in your `config.toml`.
 

@@ -3,7 +3,7 @@ name = "Herdr Jumpr"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Hint-key jumper for Herdr workspaces, remote targets, tabs, panes, and agents."
-platforms = ["linux", "macos"]
+platforms = ["linux", "macos", "windows"]
 
 [[build]]
 command = ["cargo", "build", "--release"]
@@ -78,4 +78,15 @@ description = "Modal hint-key jump board"
 placement = "popup"
 width = "84%"
 height = "80%"
+platforms = ["linux", "macos"]
 command = ["sh", "-c", "exec \"${HERDR_PLUGIN_ROOT:-.}/target/release/herdr-jumpr\" run"]
+
+[[panes]]
+id = "jump-win"
+title = "Herdr Jumpr"
+description = "Modal hint-key jump board"
+placement = "popup"
+width = "84%"
+height = "80%"
+platforms = ["windows"]
+command = ["cmd.exe", "/d", "/c", "cd /d \"%HERDR_PLUGIN_ROOT%\" && target\\release\\herdr-jumpr.exe run"]

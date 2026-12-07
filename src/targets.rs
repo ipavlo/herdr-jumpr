@@ -700,8 +700,10 @@ fn short_path(path: &str) -> String {
     let p = Path::new(path);
     let mut parts: Vec<&str> = p
         .components()
-        .filter_map(|c| c.as_os_str().to_str())
-        .filter(|s| *s != "/")
+        .filter_map(|c| match c {
+            std::path::Component::Normal(os) => os.to_str(),
+            _ => None,
+        })
         .collect();
     if parts.len() <= 2 {
         return path.to_string();
