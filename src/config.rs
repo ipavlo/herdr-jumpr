@@ -53,6 +53,10 @@ pub struct Config {
     pub mark_key: char,
     /// Show an in-app Herdr toast notification when toggling or clearing marks.
     pub mark_toast: bool,
+    /// Maximum number of entries kept in the navigation jump stack.
+    pub history_max_entries: usize,
+    /// Show a toast notification on `back` / `forward` navigation.
+    pub history_toast: bool,
     /// Include the currently focused item in hint assignment.
     pub include_current: bool,
     /// Optional workspace label prefixes treated as remote workspaces (e.g. `["prod:", "devbox:"]`).
@@ -80,6 +84,8 @@ impl Default for Config {
             show_marks: true,
             mark_key: 'm',
             mark_toast: true,
+            history_max_entries: 50,
+            history_toast: false,
             include_current: true,
             remote_prefixes: Vec::new(),
             remote_probe_timeout_ms: 180,
@@ -216,6 +222,16 @@ impl Config {
                 "mark_toast" => {
                     if let Some(b) = parse_bool(val) {
                         self.mark_toast = b;
+                    }
+                }
+                "history_max_entries" => {
+                    if let Ok(n) = val.parse::<usize>() {
+                        self.history_max_entries = n.clamp(2, 500);
+                    }
+                }
+                "history_toast" => {
+                    if let Some(b) = parse_bool(val) {
+                        self.history_toast = b;
                     }
                 }
                 "include_current" => {

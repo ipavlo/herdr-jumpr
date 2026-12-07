@@ -71,6 +71,39 @@ description = "Jump directly to a remote machine or mirrored remote workspace"
 contexts = ["global", "workspace", "tab", "pane"]
 command = ["target/release/herdr-jumpr", "open", "--scope", "remote"]
 
+[[actions]]
+id = "back"
+title = "Jump Back"
+description = "Step backward through your focus jump history stack"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumpr", "back"]
+
+[[actions]]
+id = "forward"
+title = "Jump Forward"
+description = "Step forward through your focus jump history stack"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumpr", "forward"]
+
+[[actions]]
+id = "clear-history"
+title = "Clear Jump History"
+description = "Clear the focus jump history stack for this session"
+contexts = ["global", "workspace", "tab", "pane"]
+command = ["target/release/herdr-jumpr", "history", "clear"]
+
+[[events]]
+on = "workspace.focused"
+command = ["target/release/herdr-jumpr", "record-event"]
+
+[[events]]
+on = "tab.focused"
+command = ["target/release/herdr-jumpr", "record-event"]
+
+[[events]]
+on = "pane.focused"
+command = ["target/release/herdr-jumpr", "record-event"]
+
 [[panes]]
 id = "jump"
 title = "Herdr Jumpr"

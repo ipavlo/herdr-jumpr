@@ -2,6 +2,7 @@ mod badges;
 mod config;
 mod herdr;
 mod hints;
+mod history;
 mod json;
 mod marks;
 mod targets;
@@ -16,6 +17,7 @@ use badges::SidebarBadges;
 use config::Config;
 use herdr::HerdrClient;
 use hints::MatchResult;
+use history::{FileLock, HistoryStore};
 use json::JsonValue;
 use marks::{MarkEntry, MarkStore, ToggleOutcome};
 use targets::{JumpModel, Scope};
@@ -34,6 +36,10 @@ fn main() {
         None | Some("run") => cmd_run(&args[args.first().map_or(0, |_| 1)..]),
         Some("open") => cmd_open(&args[1..]),
         Some("mark") => cmd_mark(&args[1..]),
+        Some("back") => cmd_history_step(false),
+        Some("forward") => cmd_history_step(true),
+        Some("history") => cmd_history(&args[1..]),
+        Some("record-event") => cmd_record_event(),
         Some("list") => cmd_list(&args[1..]),
         Some("--help" | "-h" | "help") => {
             print_help();
@@ -67,6 +73,15 @@ USAGE:
   herdr-jumpr mark [toggle|clear|list]
       Mark/unmark the current (workspace, tab) position, clear all marks, or list marks.
       (Used by the `herdr-jumpr.mark` plugin action bound to Ctrl-B ;.)
+
+  herdr-jumpr back | forward
+      Step backward (Ctrl-B ,) or forward (Ctrl-B .) through your focus jump stack.
+
+  herdr-jumpr history [list|clear]
+      Inspect or clear the focus jump stack.
+
+  herdr-jumpr record-event
+      Record the current focus transition (invoked by Herdr [[events]] hooks).
 
   herdr-jumpr list [--scope <...>] [--json]
       Print the current jump targets and their assigned hint keys (for scripting/debugging).
@@ -142,6 +157,11 @@ fn cmd_open(args: &[String]) -> Result<(), String> {
     if let Ok(cfg_dir) = env::var("HERDR_PLUGIN_CONFIG_DIR") {
         if !cfg_dir.is_empty() {
             extra_env.insert("HERDR_PLUGIN_CONFIG_DIR".to_string(), cfg_dir);
+        }
+    }
+    if let Ok(sock) = env::var("HERDR_SOCKET_PATH") {
+        if !sock.is_empty() {
+            extra_env.insert("HERDR_SOCKET_PATH".to_string(), sock);
         }
     }
     if no_badges {
@@ -258,6 +278,137 @@ fn resolve_current_position(
     }
 
     Err("could not determine active workspace and tab to mark".to_string())
+}
+
+/// Records the active focus location when invoked by Herdr `[[events]]` hooks.
+fn cmd_record_event() -> Result<(), String> {
+    let cfg = Config::load();
+    let client = HerdrClient::from_env();
+    let Ok(snapshot) = client.session_snapshot() else {
+        return Ok(());
+    };
+    let Some(entry) = history::entry_from_snapshot(&snapshot) else {
+        return Ok(());
+    };
+
+    let path = HistoryStore::default_path();
+    let _lock = FileLock::acquire(&path);
+    let mut store = HistoryStore::load_from(path);
+    let now = history::now_unix_ms();
+    if store.record(entry, cfg.history_max_entries, now) {
+        let _ = store.save();
+    }
+    Ok(())
+}
+
+/// Records the current location before jumping via `Ctrl-B f` so `Ctrl-B ,` always returns here.
+fn record_origin_before_jump(snapshot: &herdr::SessionSnapshot, cfg: &Config) {
+    let Some(entry) = history::entry_from_snapshot(snapshot) else {
+        return;
+    };
+    let path = HistoryStore::default_path();
+    let _lock = FileLock::acquire(&path);
+    let mut store = HistoryStore::load_from(path);
+    store.sync_with_snapshot(snapshot);
+    let now = history::now_unix_ms();
+    // Temporarily clear suppression because this is an intentional new user jump.
+    store.suppress_until_unix_ms = 0;
+    store.record(entry, cfg.history_max_entries, now);
+    store.last_push_unix_ms = 0;
+    let _ = store.save();
+}
+
+/// Steps backward (`forward == false`) or forward (`forward == true`) in the jump stack.
+fn cmd_history_step(forward: bool) -> Result<(), String> {
+    let cfg = Config::load();
+    let client = HerdrClient::from_env();
+    let snapshot = client.session_snapshot()?;
+    let current = history::entry_from_snapshot(&snapshot);
+
+    let path = HistoryStore::default_path();
+    let _lock = FileLock::acquire(&path);
+    let mut store = HistoryStore::load_from(path);
+    store.sync_with_snapshot(&snapshot);
+
+    let now = history::now_unix_ms();
+    if let Some(ref cur) = current {
+        store.ensure_current(cur, cfg.history_max_entries, now);
+    }
+
+    let dest = if forward {
+        store.step_forward(current.as_ref(), now)
+    } else {
+        store.step_back(current.as_ref(), now)
+    };
+
+    if let Some(target) = dest {
+        store.save()?;
+        // Release lock before issuing RPC focus calls so any triggered event hooks see updated state.
+        drop(_lock);
+        client.focus_location(
+            &target.workspace_id,
+            &target.tab_id,
+            target.pane_id.as_deref(),
+        )?;
+        if cfg.history_toast {
+            let label = target.display_label();
+            let title = if forward { "Forward" } else { "Back" };
+            let _ = client.show_toast(title, Some(&label));
+        }
+    } else if cfg.history_toast {
+        let title = if forward {
+            "Jump stack: newest"
+        } else {
+            "Jump stack: oldest"
+        };
+        let _ = client.show_toast(title, None);
+    }
+    Ok(())
+}
+
+/// Inspect or clear the focus jump stack.
+fn cmd_history(args: &[String]) -> Result<(), String> {
+    let cfg = Config::load();
+    let client = HerdrClient::from_env();
+    let path = HistoryStore::default_path();
+    let _lock = FileLock::acquire(&path);
+    let mut store = HistoryStore::load_from(path);
+
+    match args.first().map(String::as_str) {
+        Some("clear") => {
+            store.clear();
+            store.save()?;
+            if cfg.history_toast || cfg.mark_toast {
+                let _ = client.show_toast("History cleared", None);
+            }
+            Ok(())
+        }
+        None | Some("list") => {
+            if let Ok(snapshot) = client.session_snapshot() {
+                if store.sync_with_snapshot(&snapshot) {
+                    let _ = store.save();
+                }
+            }
+            if store.entries.is_empty() {
+                println!("Jump history is empty.");
+                return Ok(());
+            }
+            for (i, e) in store.entries.iter().enumerate() {
+                let marker = if i == store.cursor { ">" } else { " " };
+                let pane_str = e
+                    .pane_id
+                    .as_deref()
+                    .map(|p| format!(" [{}]", p))
+                    .unwrap_or_default();
+                println!("{} {:>2}. {}{}", marker, i + 1, e.display_label(), pane_str);
+            }
+            Ok(())
+        }
+        Some(other) => Err(format!(
+            "unknown history subcommand '{}' (expected list or clear)",
+            other
+        )),
+    }
 }
 
 /// Non-interactive listing of jump targets + assigned hints.
@@ -411,12 +562,20 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                         let action = model.targets[idx].action.clone();
                         badges.clear();
                         raw.leave();
+                        record_origin_before_jump(&snapshot, &cfg);
                         return targets::execute_jump(&client, &action);
                     }
                 }
             }
             KeyEvent::Char(ch) => {
                 status_msg = None;
+
+                // Allow `,` (Back) and `.` (Forward) directly inside the popup when not hint keys
+                if prefix.is_empty() && !cfg.keys.contains(&ch) && (ch == ',' || ch == '.') {
+                    badges.clear();
+                    raw.leave();
+                    return cmd_history_step(ch == '.');
+                }
 
                 // Optional quick scope filter via digits 1..7 when digits aren't hint keys
                 if prefix.is_empty() && digit_filters_enabled {
@@ -467,6 +626,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                         let action = model.targets[idx].action.clone();
                         badges.clear();
                         raw.leave();
+                        record_origin_before_jump(&snapshot, &cfg);
                         return targets::execute_jump(&client, &action);
                     }
                     MatchResult::Prefix(_) => {

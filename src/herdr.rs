@@ -288,6 +288,22 @@ impl HerdrClient {
         self.focus_tab(tab_id)
     }
 
+    pub fn focus_location(
+        &self,
+        workspace_id: &str,
+        tab_id: &str,
+        pane_id: Option<&str>,
+    ) -> Result<(), String> {
+        let _ = self.focus_workspace(workspace_id);
+        let tab_res = self.focus_tab(tab_id);
+        if let Some(pid) = pane_id {
+            if self.focus_pane(pid).is_ok() {
+                return Ok(());
+            }
+        }
+        tab_res
+    }
+
     pub fn show_toast(&self, title: &str, body: Option<&str>) -> Result<(), String> {
         let mut fields = vec![
             ("title", JsonValue::String(title.to_string())),

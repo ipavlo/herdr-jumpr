@@ -158,9 +158,9 @@ fn draw_footer(buf: &mut String, w: usize, h: usize, state: &RenderState<'_>) {
     }
 
     let help = if state.digit_filters_enabled {
-        "key: jump  │  1-7/Tab: filter  │  Bksp: undo  │  Esc/C-g: cancel"
+        "key: jump  │  ,/.: back/fwd  │  1-7/Tab: filter  │  Esc: cancel"
     } else {
-        "key: jump  │  Tab: filter  │  Bksp: undo  │  Esc/C-g: cancel"
+        "key: jump  │  ,/.: back/fwd  │  Tab: filter  │  Esc: cancel"
     };
     buf.push_str(FG_SUBTEXT);
     buf.push_str(&truncate_str(help, w.saturating_sub(28)));

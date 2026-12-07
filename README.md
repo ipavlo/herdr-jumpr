@@ -18,6 +18,7 @@ Trigger jump mode with **`Ctrl-B f`** (`prefix+f`), see every visible target lab
 ```
 
 - **Marks (`Ctrl-B ;`)** — Bookmark your current `(workspace, tab)` position (press again to toggle off). Saved marks appear **first** in `Ctrl-B f` under the **`m`** key (`Ctrl-B f m` for 1 mark, or `Ctrl-B f ma`, `mb`, `mc`, … for multiple marks).
+- **Jump History (`Ctrl-B ,` / `Ctrl-B .`)** — Browser/Vim-style Back & Forward stack across workspaces, tabs, and split panes (automatically recorded on every focus change, isolated per Herdr session).
 - **1-key jump** for single-tab workspaces, panes, agents, and remote machines (e.g. `Ctrl-B f b`).
 - **Workspace → Tab jump** for multi-tab workspaces:
   - Press the workspace key **twice** (e.g. `Ctrl-B f aa`, or `a` + `Enter`) to jump to the workspace itself.
@@ -91,6 +92,18 @@ key = "prefix+semicolon"  # Ctrl-B ; to mark/unmark current (workspace, tab)
 type = "plugin_action"
 command = "herdr-jumpr.mark"
 description = "Toggle jump mark for current workspace and tab"
+
+[[keys.command]]
+key = "prefix+comma"      # Ctrl-B , to jump Back in focus history
+type = "plugin_action"
+command = "herdr-jumpr.back"
+description = "Jump back in focus history"
+
+[[keys.command]]
+key = "prefix+period"     # Ctrl-B . to jump Forward in focus history
+type = "plugin_action"
+command = "herdr-jumpr.forward"
+description = "Jump forward in focus history"
 ```
 
 *(Optional)* You can also bind any of the scoped actions:
@@ -99,6 +112,9 @@ description = "Toggle jump mark for current workspace and tab"
 | --- | --- |
 | `herdr-jumpr.jump` | All visible targets (marks first under `m`, workspaces + nested tabs, remote, panes, agents) |
 | `herdr-jumpr.mark` | Toggle mark for the current `(workspace, tab)` position |
+| `herdr-jumpr.back` | Step backward in the focus jump stack (`Ctrl-B ,`) |
+| `herdr-jumpr.forward` | Step forward in the focus jump stack (`Ctrl-B .`) |
+| `herdr-jumpr.clear-history` | Clear the focus jump stack for the current session |
 | `herdr-jumpr.clear-marks` | Clear all saved marks |
 | `herdr-jumpr.jump-marks` | Saved marks with direct single-key hints |
 | `herdr-jumpr.jump-workspaces` | Workspaces (with nested multi-tab subitems) |
@@ -144,7 +160,7 @@ Apply the new keybinding and sidebar layout live:
 herdr server reload-config
 ```
 
-Or press **`Ctrl-B Shift-R`** inside Herdr. You can press **`Ctrl-B ?`** afterward to confirm `prefix+f` and `prefix+semicolon` appear in your active keymap.
+Or press **`Ctrl-B Shift-R`** inside Herdr. You can press **`Ctrl-B ?`** afterward to confirm `prefix+f`, `prefix+semicolon`, `prefix+comma`, and `prefix+period` appear in your active keymap.
 
 ---
 
@@ -153,6 +169,7 @@ Or press **`Ctrl-B Shift-R`** inside Herdr. You can press **`Ctrl-B ?`** afterwa
 | Key | Action |
 | --- | --- |
 | `a`–`z` | Jump to target (or narrow prefix for multi-tab workspaces / 2-key hints) |
+| `,` / `.` | Step Back / Forward in focus history directly from the popup |
 | `1`–`7` or `Tab` | Filter scope (`All`, `Marks`, `Spaces`, `Tabs`, `Panes`, `Agents`, `Remote`) |
 | `Backspace` | Undo last prefix character |
 | `Enter` | Jump to the sole remaining match (or the matched multi-tab workspace) |
@@ -188,6 +205,8 @@ Key options (all optional):
 | `show_workspaces` / `show_tabs` / `show_panes` / `show_agents` / `show_remote` / `show_marks` | `true` | Toggle target categories |
 | `mark_key` | `"m"` | Reserved hint key for marks at the top of the jump list |
 | `mark_toast` | `true` | Show Herdr toast notification when adding/removing marks |
+| `history_max_entries` | `50` | Maximum focus locations kept in the per-session Back/Forward jump stack |
+| `history_toast` | `false` | Show Herdr toast notification when stepping Back/Forward |
 | `show_all_tabs` | `false` | In standalone `Tabs` scope, show tabs across all workspaces |
 | `include_current` | `true` | Assign a hint to the currently focused item |
 | `remote_prefixes` | `[]` | Extra workspace label prefixes classified as remote (in addition to `machine`/`host`/`remote` tokens and `host:workspace` names) |
@@ -200,6 +219,7 @@ Key options (all optional):
 - **Check plugin status:** `herdr plugin list`
 - **Inspect plugin error logs:** `herdr plugin log`
 - **Inspect detected targets & hints from CLI:** `./target/release/herdr-jumpr list` (or `--json`)
+- **Inspect focus jump stack from CLI:** `./target/release/herdr-jumpr history list` (or `clear`)
 - **Temporarily disable / re-enable:**
   ```bash
   herdr plugin disable herdr-jumpr

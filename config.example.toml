@@ -39,6 +39,12 @@ mark_key = "m"
 # Show a Herdr toast notification when marking or unmarking a position.
 mark_toast = true
 
+# Maximum entries retained in the Back / Forward jump history stack (per session).
+history_max_entries = 50
+
+# Show a Herdr toast notification on Back (`Ctrl-B ,`) / Forward (`Ctrl-B .`).
+history_toast = false
+
 # Include the currently focused item in hint assignment.
 include_current = true
 

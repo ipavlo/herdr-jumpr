@@ -161,12 +161,11 @@ fn default_marks_path() -> PathBuf {
                 .join("marks.json");
         }
     }
-    if let Ok(xdg) = env::var("XDG_CONFIG_HOME") {
-        if !xdg.is_empty() {
-            return PathBuf::from(xdg)
+    if let Ok(xdg_state) = env::var("XDG_STATE_HOME") {
+        if !xdg_state.is_empty() {
+            return PathBuf::from(xdg_state)
                 .join("herdr")
                 .join("plugins")
-                .join("state")
                 .join("herdr-jumpr")
                 .join("marks.json");
         }
@@ -174,10 +173,10 @@ fn default_marks_path() -> PathBuf {
     if let Ok(home) = env::var("HOME") {
         if !home.is_empty() {
             return PathBuf::from(home)
-                .join(".config")
+                .join(".local")
+                .join("state")
                 .join("herdr")
                 .join("plugins")
-                .join("state")
                 .join("herdr-jumpr")
                 .join("marks.json");
         }
